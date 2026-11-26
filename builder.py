@@ -9,6 +9,8 @@ from enum import Enum
 pokemonData = GenData.from_gen(9)
 pokeDexData = pokemonData
 
+# random.seed(42)
+
 showdownPokedexJSURL = "https://play.pokemonshowdown.com/data/pokedex.js"
 sets = requests.get("https://play.pokemonshowdown.com/data/sets/gen9.json").json()
 gen9OUStatsURL = "https://www.smogon.com/stats/2026-10/chaos/gen9ou-1825.json"
@@ -186,7 +188,7 @@ def generateSetString(mon, setInfo):
 
     currentSetList.append(f"EVs: {" / ".join(EVsStringList)}")
 
-    currentSetList.append(setInfo['nature'])
+    currentSetList.append(f"{setInfo['nature']} Nature")
 
     # Generally speaking all Pokemon have their IVs maxed out, though some may have one or two at different levels. We account for that here
     IVsStringList = []
@@ -205,7 +207,6 @@ def generatePokePaste(team):
     pokePaste = []
 
     for pokemon, (set, info) in team:
-        print(pokemon, set, info)
         pokePaste.append(generateSetString(pokemon,info))
 
     return "\n\n".join(pokePaste) 
@@ -281,25 +282,115 @@ def mutateSet(team):
             team[i] = (selectedMon,(newSetName,newSetInfo))
             break
 
+def crossTeams(team1, team2):
 
+    # Pokemon teams can't have more than 1 of a given Pokemon, so we can't just freely do crossover, we need to determine which mons both teams share
+
+    team1Mons = {name: setInfo for name, setInfo in team1}
+    team2Mons = {name: setInfo for name, setInfo in team2}
+
+    # We can then make a set of their keys using only those that match. This effectively retrieves any shared mons
+    sharedMons = team1Mons.keys() & team2Mons.keys()
+
+    # print("team1mons-----------------------------")
+    # for mon, setInfo in team1:
+    #     print(mon,setInfo[0])
+    # print("team2mons-----------------------------")
+    # for mon, setInfo in team2:
+    #     print(mon,setInfo[0])
+    # print("shared mons",sharedMons)
+
+    # We now have shared mons, so we can put them into our child team to start
+    sharedMonsList = []
+
+    for pokemon in sharedMons:
+
+        # While they may be the same Pokemon, they may not have the same set, so we have to choose which mon to keep
+        if random.randint(0,1) == 1:
+            sharedMonsList.append((pokemon,team1Mons[pokemon]))
+        else:
+            sharedMonsList.append((pokemon,team2Mons[pokemon]))
+        team1Mons.pop(pokemon)
+        team2Mons.pop(pokemon)
+
+    randomSlice = -1
+
+    # Now with the shared mons at the start, and removed from the parent teams (but not the actual parent team variables), we can decide which portion of which to keep for the child
+    if len(team1Mons) >= 2:
+        randomSlice = random.randint(1, len(team1Mons) - 1)
+    elif len(team1Mons) == 1:
+        randomSlice = random.randint(0, 1)
+    else:
+        randomSlice = 0   
+
+    # print("slice taken:",randomSlice)
+
+    team1Slice = 0
+    team2Slice = 0
+
+    # For good measure, we will randomize which team gets which side of themselves sliced. I don't think team1 always getting the earlier slice would be problematic, but you never know
+    if random.randint(0,1) == 1:
+        team1Slice = list(team1Mons.items())[0:randomSlice]
+        team2Slice = list(team2Mons.items())[randomSlice:len(team2Mons)]
+    else:
+        team1Slice = list(team1Mons.items())[randomSlice:len(team2Mons)]       
+        team2Slice = list(team2Mons.items())[0:randomSlice]
+
+    # print("given slice of sharedmons:-------------------------------")
+    # for mon,setInfo in sharedMonsList:
+    #     print(mon, setInfo[0])
+
+    # print("given slice of team1:-------------------------------")
+    # for mon,setInfo in team1Slice:
+    #     print(mon, setInfo[0])
+
+    # print("given slice of team2:---------------------------------")
+    # for mon,setInfo in team2Slice:
+    #     print(mon, setInfo[0])
+
+    childTeam = sharedMonsList + team1Slice + team2Slice
+
+    # print("childteam type:",type(childTeam))
+    # print("childteam entry type:",type(childTeam[0]))
+
+    # for mon, setInfo in childTeam:
+    #     print(mon, setInfo)
+
+    return childTeam
 
 
 showdownPokedex, gen9OUData, Gen9LegalTiersData = startup()
 
 
 
-team = generateOUTeam()
-for pokemon, (set, info) in team:
-    print(pokemon, set)
+# team1 = generateOUTeam()
+# team2 = generateOUTeam()
 
-mutateSet(team)
+# childteam = crossTeams(team1,team2)
+
+# print("\nteam1:---------------------------")
+# for mon, setinfo in team1:
+#     print(mon,"\n   ",setinfo[0])
+
+# print("\nteam2:---------------------------")
+# for mon, setinfo in team2:
+#     print(mon,"\n   ",setinfo[0])
+
+# print("\nreturned child team:---------------------------")
+# for mon, setinfo in childteam:
+#     print(mon,"\n   ",setinfo[0])
+
+# for pokemon, (set, info) in team:
+#     print(pokemon, set)
+
+# mutateSet(team)
 
 # mutateTeam(team, TeamType.LegalTeam)
 
-print("-------------------------------")
+# print("-------------------------------")
 
-for pokemon, (set, info) in team:
-    print(pokemon, set)
+# for pokemon, (set, info) in team:
+#     print(pokemon, set)
 
 # print(generatePokePaste(ouTeam))
 

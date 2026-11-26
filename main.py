@@ -1,82 +1,87 @@
 import asyncio
 import requests
+import builder
 
-sets = requests.get("https://play.pokemonshowdown.com/data/sets/gen9.json").json()
+# import builtins, traceback
+
+# node pokemon-showdown start --no-security
+
+# _realPrint = builtins.print
+
+# def _tracedPrint(*args, **kwargs):
+#     frame = traceback.extract_stack()[-2]          # whoever called print
+#     _realPrint(f"[{frame.filename}:{frame.lineno}]", *args, **kwargs)
+
+# builtins.print = _tracedPrint
 
 from poke_env.player import RandomPlayer
 from poke_env.player import SimpleHeuristicsPlayer
 
+class TeamReport:
+    def __init__(self, team, wins=0, losses=0):
+        self.team = team
+        self.wins = wins
+        self.losses = losses
+
+    @property
+    def battles(self):
+        return self.wins + self.losses
+
+    @property
+    def winRate(self):
+        return self.wins / self.battles if self.battles else 0.0
+
+    def __str__(self):
+        lines = [
+            " -------- Info About Current Team -------- ",
+            f" Wins: {self.wins}",
+            f" Losses: {self.losses}",
+            f" Winrate: {self.winRate}",
+            " Current Team:",
+        ]
+        for mon, setInfo in self.team:
+            lines.append(f" {mon}\n    {setInfo[0]}")
+        return "\n".join(lines)
 
 async def main():
-    player_1 = SimpleHeuristicsPlayer(team=
-        """
-            Arceus-Bug  
-            Ability: Multitype  
-            EVs: 24 HP  
-            IVs: 0 Atk  
-            - Aura Sphere
-        """,
-        battle_format='gen9ou'
-    )
-    player_2 = SimpleHeuristicsPlayer(
-        battle_format='gen9ou',
-        team=
-        """
-        Dragonite @ Life Orb  
-        Ability: Multiscale  
-        Tera Type: Fire  
-        EVs: 252 Atk / 4 Def / 252 Spe  
-        Adamant Nature  
-        - Outrage  
-        - Fire Punch  
-        - Extreme Speed  
-        - Dragon Dance  
 
-        Great Tusk @ Booster Energy  
-        Ability: Protosynthesis  
-        Tera Type: Ghost  
-        EVs: 248 HP / 4 Atk / 4 Def / 252 Spe  
-        Jolly Nature  
-        - Headlong Rush  
-        - Ice Spinner  
-        - Taunt  
-        - Bulk Up  
+    generatedOUTeams = []
 
-        Deoxys-Speed @ Focus Sash  
-        Ability: Pressure  
-        Tera Type: Ghost  
-        EVs: 248 HP / 8 Def / 252 Spe  
-        Timid Nature  
-        IVs: 0 Atk  
-        - Taunt  
-        - Stealth Rock  
-        - Spikes  
-        - Skill Swap  
+    for i in range(50):
+        generatedOUTeams.append(TeamReport(team=builder.generateOUTeam()))
 
-        Gholdengo @ Custap Berry  
-        Ability: Good as Gold  
-        Tera Type: Fairy  
-        EVs: 248 HP / 176 Def / 72 SpA / 12 Spe  
-        Modest Nature  
-        IVs: 0 Atk  
-        - Shadow Ball  
-        - Make It Rain  
-        - Recover  
-        - Nasty Plot  
+    generatedRandomTeams = []
 
-        Zamazenta @ Life Orb  
-        Ability: Dauntless Shield  
-        Tera Type: Steel  
-        EVs: 252 Atk / 4 SpD / 252 Spe  
-        Adamant Nature  
-        - Close Combat  
-        - Crunch  
-        - Heavy Slam  
-        - Ice Fang  
-        """
-    )
+    for i in range(20):
+        generatedRandomTeams.append(TeamReport(team=builder.generateRandomLegalTeam()))
 
-    await player_1.battle_against(player_2, n_battles=1)
+    # print("testing team:",generatedOUTeams[0].team)
+
+    # print(builder.generatePokePaste(generatedOUTeams[0].team))
+
+    player_1 = SimpleHeuristicsPlayer(battle_format='gen9ou',team=builder.generatePokePaste(generatedRandomTeams[0].team))
+    player_2 = SimpleHeuristicsPlayer(battle_format='gen9ou',team=builder.generatePokePaste(generatedOUTeams[0].team))
+
+    for i in range(50):
+
+        # player_1.update_team(builder.generatePokePaste(generatedOUTeams[i].team))
+        player_2.update_team(builder.generatePokePaste(generatedOUTeams[i].team))
+
+        await player_1.battle_against(player_2, n_battles=1)
+
+        generatedRandomTeams[0].wins += player_1.n_won_battles
+        generatedRandomTeams[0].losses += player_2.n_won_battles
+        generatedOUTeams[i].losses += player_1.n_won_battles
+        generatedOUTeams[i].wins += player_2.n_won_battles
+
+        player_1.reset_battles()
+        player_2.reset_battles()
+
+    print(generatedRandomTeams[0])
+
+    # player_2.update_team
+
+    # await player_1.battle_against(player_2, n_battles=1)
 
     # for battle_tag, battle in player_1.battles.items():
     #     print(f"Battle: {battle_tag}")
@@ -111,9 +116,9 @@ async def main():
     #         else:
     #             print(move.id, end=", ")
 
-    print(f"Finished battles: {player_1.n_finished_battles}")
-    print(f"Player 1 wins: {player_1.n_won_battles}")
-    print(f"Player 2 wins: {player_2.n_won_battles}")
+    # print(f"Finished battles: {player_1.n_finished_battles}")
+    # print(f"Player 1 wins: {player_1.n_won_battles}")
+    # print(f"Player 2 wins: {player_2.n_won_battles}")
 
 
 if __name__ == "__main__":
