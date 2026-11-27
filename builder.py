@@ -27,6 +27,7 @@ cutoffThresholdProject = cutoffThresholdOU / 2 / 100
 class TeamType(Enum):
     OU = 0
     LegalTeam = 1
+    SampleTeam = 2
 
 bannedPokemon = {
     'Roaring Moon',
@@ -40,9 +41,11 @@ bannedPokemon = {
     "Pikachu-Sinnoh",
 }
 
-legalTiers = ['gen9ou','gen9uu','gen9ru','gen9nu','gen9pu']
-illegalTiers = {"Uber", "AG", "CAP",'CAP LC','CAP NFE','Illegal','LC','None','NFE','ZU'}
+legalTiers = ['gen9ou','gen9uu','gen9ru','gen9nu','gen9pu','gen9zu']
+illegalTiers = {"Uber", "AG", "CAP",'CAP LC','CAP NFE','Illegal','LC','None','NFE'}
 acceptableForms = {'Hisui','Alola','Galar','Hoenn','Kalos','Unova','Paldea','Paldea-Aqua','Paldea-Blaze','Paldea-Combat','Blue-Striped','White-Striped','Speed','Normal','Attack','Defense','Speed','Sandy','Trash','Fan','Heat','Wash','Frost','Mow','Origin','Sky','Therian','Black','White','Large','Small','Super','Dusk','Midnight'}
+
+baseForme = {}
 
 def loadGen9OUStats():
     if gen9OUCache.exists():
@@ -98,29 +101,18 @@ def startup():
 
     return showdownPokedex, gen9OUData, Gen9LegalTiersData
 
-# Helper func for generating a Pokemon from Gen 9 OU
-def generateOUMon(gen9Mons):
+# Helper func to create a random mon given the list of provided Pokemon
+def generateRandomMon(gen9Mons):
 
     # First we get a randomly selected Pokemon
     randomMon = random.choice(gen9Mons)
 
-    # Next we remove it from the list so we can't choose it again (if called from generateOUTeam)
-    gen9Mons.remove(randomMon)
-
-    # Since we also need a set, we will convert the keys for the given Pokemon's set to a list so we can choose a random element from it, as some Pokemon have multiple sets
-    selectedSetName, selectedSetInfo = random.choice(list(findSets(randomMon).items()))
-
-    # Finally with our Pokemon and set we append it to generatedTeam as a tuple
-
-    return (randomMon,(selectedSetName,selectedSetInfo))
-
-def generateRandomLegalMon(gen9Mons):
-
-    # First we get a randomly selected Pokemon
-    randomMon = random.choice(gen9Mons)
-
-    # Next we remove it from the list so we can't choose it again
-    gen9Mons.remove(randomMon)
+    # Now we will remove it. This loop is only necessary to remove forms of a same mon, but it would be cumbersome to try to figure out if each mon has a form, and it shouldn't take too many resources
+    for mon in gen9Mons:
+        # If the name of the base forme for the given mon is the same as the base forme of the randomly selected mon...
+        if baseForme.get(mon,mon) == baseForme.get(randomMon,randomMon):
+            # We remove it. This will also remove any Pokemon without a base forme
+            gen9Mons.remove(mon)
 
     # Each Pokemon will need a set, so we retrieve all sets for the current mon and randomly select one
     selectedSetName, selectedSetInfo = random.choice(list(findSets(randomMon).items()))
@@ -140,7 +132,7 @@ def generateOUTeam():
 
     # Now we will loop 6 times, each time removing a Pokemon and adding it to our chosen Pokemon
     for i in range(6):
-        generatedTeam.append(generateOUMon(gen9OUDataMonList))
+        generatedTeam.append(generateRandomMon(gen9OUDataMonList))
         
     # Now with all 6 of our Pokemon created, along with their sets, we return the team
     return generatedTeam
@@ -157,7 +149,7 @@ def generateRandomLegalTeam():
 
     # Now we will loop 6 times, each time removing a Pokemon and adding it to our chosen Pokemon
     for i in range(6):
-        generatedTeam.append(generateRandomLegalMon(gen9LegalTiersDataMonList))
+        generatedTeam.append(generateRandomMon(gen9LegalTiersDataMonList))
 
     # Now with all 6 of our Pokemon created, along with their sets, we return the team
     return generatedTeam
@@ -180,11 +172,14 @@ def generateSetString(mon, setInfo):
 
     currentSetList.append(f"{mon} @ {setInfo['item']}")
     currentSetList.append(f"Ability: {setInfo['ability']}")
-    currentSetList.append(f"Tera Type: {setInfo['teraType']}")
+
+    if 'teraType' in setInfo.keys():
+        currentSetList.append(f"Tera Type: {setInfo['teraType']}")
 
     EVsStringList = []
-    for key in setInfo['evs']:
-        EVsStringList.append(f"{setInfo['evs'][key]} {key}")
+    if 'evs' in setInfo.keys():
+        for key in setInfo['evs']:
+            EVsStringList.append(f"{setInfo['evs'][key]} {key}")
 
     currentSetList.append(f"EVs: {" / ".join(EVsStringList)}")
 
@@ -213,36 +208,29 @@ def generatePokePaste(team):
 
 def mutateTeam(team, teamType):
 
+    gen9OUDataMonList = []
+
     # For mutation, we will swap a random pokemon from the current team with another.
     if teamType == TeamType.OU:
-
         # We will need a list of mons to retrieve from
         gen9OUDataMonList = list(gen9OUData)
-
-        # Also, we need to remove any Pokemon already on our team
-        for pokemon, set in team:
-            gen9OUDataMonList.remove(pokemon)
-
-        # Next, we will generate a Pokemon from the same generative category using our modified list
-        generatedMon, generatedMonSet = generateOUMon(gen9OUDataMonList)
-
-        # Finally, we randomly select a mon on our team to be swapped
-        team[random.randint(0,5)] = (generatedMon, generatedMonSet)
-
     else:
-        
         # We will need a list of mons to retrieve from
-        gen9LegalTiersDataMonList = list(Gen9LegalTiersData)
+        gen9OUDataMonList = list(Gen9LegalTiersData)
 
-        # Also, we need to remove any Pokemon already on our team
-        for pokemon, set in team:
-            gen9LegalTiersDataMonList.remove(pokemon)
+    # Also, we need to remove any Pokemon already on our team 
+    for pokemon, set in team:
+        for mon in gen9OUDataMonList:
+            # If the name of the base forme for the given mon is the same as the base forme of the randomly selected mon...
+            if baseForme.get(mon,mon) == baseForme.get(pokemon,pokemon):
+                # We remove it. This will also remove any Pokemon without a base forme, since they will pass the above check
+                gen9OUDataMonList.remove(mon)
 
-        # Next, we will generate a Pokemon from the same generative category using our modified list
-        generatedMon, generatedMonSet = generateRandomLegalMon(gen9LegalTiersDataMonList)
+    # Next, we will generate a Pokemon from the same generative category using our modified list
+    generatedMon, generatedMonSet = generateRandomMon(gen9OUDataMonList)
 
-        # Finally, we randomly select a mon on our team to be swapped
-        team[random.randint(0,5)] = (generatedMon, generatedMonSet)
+    # Finally, we randomly select a mon on our team to be swapped
+    team[random.randint(0,5)] = (generatedMon, generatedMonSet)
 
 def mutateSet(team):
     # First we need to determine which pokemon can have their sets mutated. A Pokemon with only one set has nothing to mutate to
@@ -286,32 +274,50 @@ def crossTeams(team1, team2):
 
     # Pokemon teams can't have more than 1 of a given Pokemon, so we can't just freely do crossover, we need to determine which mons both teams share
 
-    team1Mons = {name: setInfo for name, setInfo in team1}
-    team2Mons = {name: setInfo for name, setInfo in team2}
+    team1Mons = {baseForme.get(name,name): (name,setInfo) for name, setInfo in team1}
+    team2Mons = {baseForme.get(name,name): (name,setInfo) for name, setInfo in team2}
 
     # We can then make a set of their keys using only those that match. This effectively retrieves any shared mons
     sharedMons = team1Mons.keys() & team2Mons.keys()
 
-    # print("team1mons-----------------------------")
-    # for mon, setInfo in team1:
-    #     print(mon,setInfo[0])
-    # print("team2mons-----------------------------")
-    # for mon, setInfo in team2:
-    #     print(mon,setInfo[0])
-    # print("shared mons",sharedMons)
+    # ogerponcheck = False
+    # ogerponcheck2 = False
+
+    # for mon,setInfo in team1:
+    #     if 'Ogerpon' in mon:
+    #         ogerponcheck = True
+
+    # for mon,setInfo in team2:
+    #     if 'Ogerpon' in mon:
+    #         ogerponcheck2 = True
+
+    # if ogerponcheck and ogerponcheck2:
+    #     print("team1mons-----------------------------")
+    #     for mon, setInfo in team1:
+    #         print(mon,setInfo[0])
+    #     print("team2mons-----------------------------")
+    #     for mon, setInfo in team2:
+    #         print(mon,setInfo[0])
+    #     print("shared mons",sharedMons)
 
     # We now have shared mons, so we can put them into our child team to start
     sharedMonsList = []
 
-    for pokemon in sharedMons:
-
+    for pokemonBaseForme in sharedMons:
         # While they may be the same Pokemon, they may not have the same set, so we have to choose which mon to keep
-        if random.randint(0,1) == 1:
-            sharedMonsList.append((pokemon,team1Mons[pokemon]))
-        else:
-            sharedMonsList.append((pokemon,team2Mons[pokemon]))
-        team1Mons.pop(pokemon)
-        team2Mons.pop(pokemon)
+        # This will also randomly select two pokemon that share the same base forme
+
+        selectedForme = random.choice((team1Mons[pokemonBaseForme], team2Mons[pokemonBaseForme]))
+
+        # if 'Ogerpon' in pokemonBaseForme:
+        #     print("team1 ogerpon:",team1Mons[pokemonBaseForme][0])
+        #     print("team2 ogerpon:",team2Mons[pokemonBaseForme][0])
+
+        #     print("selected ogerpon:",selectedOgerpon)
+
+        sharedMonsList.append(selectedForme)
+        team1Mons.pop(pokemonBaseForme)
+        team2Mons.pop(pokemonBaseForme)
 
     randomSlice = -1
 
@@ -329,12 +335,12 @@ def crossTeams(team1, team2):
     team2Slice = 0
 
     # For good measure, we will randomize which team gets which side of themselves sliced. I don't think team1 always getting the earlier slice would be problematic, but you never know
-    if random.randint(0,1) == 1:
-        team1Slice = list(team1Mons.items())[0:randomSlice]
-        team2Slice = list(team2Mons.items())[randomSlice:len(team2Mons)]
+    if random.randint(0, 1) == 1:
+        team1Slice = list(team1Mons.values())[0:randomSlice]
+        team2Slice = list(team2Mons.values())[randomSlice:]
     else:
-        team1Slice = list(team1Mons.items())[randomSlice:len(team2Mons)]       
-        team2Slice = list(team2Mons.items())[0:randomSlice]
+        team1Slice = list(team1Mons.values())[randomSlice:]
+        team2Slice = list(team2Mons.values())[0:randomSlice]
 
     # print("given slice of sharedmons:-------------------------------")
     # for mon,setInfo in sharedMonsList:
@@ -351,22 +357,50 @@ def crossTeams(team1, team2):
     childTeam = sharedMonsList + team1Slice + team2Slice
 
     # print("childteam type:",type(childTeam))
-    # print("childteam entry type:",type(childTeam[0]))
+    # print("---------childteam----------")
 
     # for mon, setInfo in childTeam:
-    #     print(mon, setInfo)
+    #     print(mon, setInfo[0])
 
     return childTeam
 
-
 showdownPokedex, gen9OUData, Gen9LegalTiersData = startup()
 
+# Used to filter out forms of a given mon after it is selected.
+for entry in showdownPokedex.values():
+    monName = entry['name']
+    baseForme[monName] = entry.get('baseSpecies',monName)
 
+# -------------------------------------------------------------------------------------------------------------------------
 
-# team1 = generateOUTeam()
-# team2 = generateOUTeam()
+# for key in showdownPokedex:
+#     if 'ogerpon' in key:
+#         print(key)
 
-# childteam = crossTeams(team1,team2)
+# testlist = list(Gen9LegalTiersData)
+
+# generateRandomMon(testlist)
+
+# for key in gen9OUData.keys():
+    # if 'Ogerpon' in key:
+        # print(key)
+
+# print(baseForme.get('Ogerpon'))
+# print(baseForme.get('Ogerpon-Wellspring'))
+
+# generateRandomMon(testlist)
+
+# for key in showdownPokedex:
+#     if 'landorus' in key:
+#         print(key)
+#         for furtherkeys in showdownPokedex[key].keys():
+#             print(furtherkeys
+
+# for i in range(100):
+#     team1 = generateOUTeam()
+#     team2 = generateOUTeam()
+
+#     childteam = crossTeams(team1,team2)
 
 # print("\nteam1:---------------------------")
 # for mon, setinfo in team1:

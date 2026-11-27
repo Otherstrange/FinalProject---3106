@@ -17,11 +17,14 @@ import builder
 from poke_env.player import RandomPlayer
 from poke_env.player import SimpleHeuristicsPlayer
 
+import sampleTeams
+
 class TeamReport:
-    def __init__(self, team, wins=0, losses=0):
+    def __init__(self, team, type, wins=0, losses=0):
         self.team = team
         self.wins = wins
         self.losses = losses
+        self.type = type
 
     @property
     def battles(self):
@@ -47,79 +50,51 @@ async def main():
 
     generatedOUTeams = []
 
-    for i in range(50):
-        generatedOUTeams.append(TeamReport(team=builder.generateOUTeam()))
+    for i in range(200):
+        generatedOUTeams.append(TeamReport(team=builder.generateOUTeam(),type='Random'))
 
     generatedRandomTeams = []
 
-    for i in range(20):
-        generatedRandomTeams.append(TeamReport(team=builder.generateRandomLegalTeam()))
+    for i in range(0):
+        generatedRandomTeams.append(TeamReport(team=builder.generateRandomLegalTeam(),type='Random'))
 
     # print("testing team:",generatedOUTeams[0].team)
 
     # print(builder.generatePokePaste(generatedOUTeams[0].team))
 
-    player_1 = SimpleHeuristicsPlayer(battle_format='gen9ou',team=builder.generatePokePaste(generatedRandomTeams[0].team))
+    givenTeam = TeamReport(team=sampleTeams.teams[0],type=builder.TeamType.SampleTeam)
+
+    print(builder.generatePokePaste(sampleTeams.teams[0]))
+
+    player_1 = SimpleHeuristicsPlayer(battle_format='gen9ou',team=builder.generatePokePaste(givenTeam.team))
     player_2 = SimpleHeuristicsPlayer(battle_format='gen9ou',team=builder.generatePokePaste(generatedOUTeams[0].team))
 
-    for i in range(50):
+    for i in range(200):
 
         # player_1.update_team(builder.generatePokePaste(generatedOUTeams[i].team))
         player_2.update_team(builder.generatePokePaste(generatedOUTeams[i].team))
 
         await player_1.battle_against(player_2, n_battles=1)
 
-        generatedRandomTeams[0].wins += player_1.n_won_battles
-        generatedRandomTeams[0].losses += player_2.n_won_battles
+        givenTeam.wins += player_1.n_won_battles
+        givenTeam.losses += player_2.n_won_battles
         generatedOUTeams[i].losses += player_1.n_won_battles
         generatedOUTeams[i].wins += player_2.n_won_battles
 
         player_1.reset_battles()
         player_2.reset_battles()
 
-    print(generatedRandomTeams[0])
-
-    # player_2.update_team
-
-    # await player_1.battle_against(player_2, n_battles=1)
-
-    # for battle_tag, battle in player_1.battles.items():
-    #     print(f"Battle: {battle_tag}")
-
-    # print("Your team:")
-    # for pokemon in battle.team.values():
-    #     print(pokemon.species, "item: ", pokemon.item)
-
-    #     for i, move in enumerate(pokemon.moves.values()):
-
-    #         if i == 0:
-    #             print("     ", move.id, end=", ")
-
-    #         elif i == len(pokemon.moves) - 1:
-    #             print(move.id)
-
-    #         else:
-    #             print(move.id, end=", ")
-
-    # print("\n-----------------------------------\nOpponent team:")
-    # for pokemon in player_2.battles[battle_tag].team.values():
-    #     print(pokemon.species, "item: ", pokemon.item)
-
-    #     for i, move in enumerate(pokemon.moves.values()):
-
-    #         if i == 0:
-    #             print("     ", move.id, end=", ")
-
-    #         elif i == len(pokemon.moves) - 1:
-    #             print(move.id)
-                
-    #         else:
-    #             print(move.id, end=", ")
+    print(givenTeam)
 
     # print(f"Finished battles: {player_1.n_finished_battles}")
     # print(f"Player 1 wins: {player_1.n_won_battles}")
     # print(f"Player 2 wins: {player_2.n_won_battles}")
 
+def makePopulation(size, ouFraction=0.5):
+    amountOU = int(size * ouFraction)
+    population = [TeamReport(builder.generateOUTeam(),type=builder.TeamType.OU) for i in range(amountOU)]
+    population += [TeamReport(builder.generateRandomLegalTeam(),type=builder.TeamType.LegalTeam) for i in range(size - amountOU)]
+    return population
 
 if __name__ == "__main__":
     asyncio.run(main())
