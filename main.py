@@ -1,6 +1,9 @@
 import asyncio
 import requests
+import time
+import random
 import builder
+import math
 
 # import builtins, traceback
 
@@ -19,6 +22,10 @@ from poke_env.player import SimpleHeuristicsPlayer
 
 import sampleTeams
 
+    # for team in sampleTeams.teams:
+
+    #     sampleTeamsList.append(TeamReport(team=team,type=builder.TeamType.SampleTeam))
+
 class TeamReport:
     def __init__(self, team, type, wins=0, losses=0):
         self.team = team
@@ -34,66 +41,165 @@ class TeamReport:
     def winRate(self):
         return self.wins / self.battles if self.battles else 0.0
 
+    @property
+    def resetStats(self):
+        self.wins = 0
+        self.losses = 0
+
     def __str__(self):
         lines = [
             " -------- Info About Current Team -------- ",
-            f" Wins: {self.wins}",
-            f" Losses: {self.losses}",
-            f" Winrate: {self.winRate}",
+            f"Wins: {self.wins} | Losses: {self.losses} | Winrate: {self.winRate:.2%}",
             " Current Team:",
         ]
-        for mon, setInfo in self.team:
-            lines.append(f" {mon}\n    {setInfo[0]}")
+        lines.append(" | ".join(
+            f"{mon} ({setInfo[0]})" for mon, setInfo in self.team
+        ))
         return "\n".join(lines)
 
 async def main():
 
-    generatedOUTeams = []
+    # Determines how many initial teams there are
+    basePopulationNum = 50
+    # Determines how many opponent teams are generated, and as a result, how many battles occur for each generated training team
+    numBattles = 100
+    # Determines the max amount of training loops
+    maxTraining = 5
+    # Determines the amount of kept teams during each training iteration
+    topTeamsVal = 0.2
+    # Determines the odds of Pokemon mutation occurring, swapping one mon for another
+    monMutateChance = 0.2
+    # Determines the odds of set mutation occurring, swapping the set of a given mon for a different set it has
+    setMutateChance = 0.2
+    # Determines the amount of pairs of players and opponents
+    numPairs = 8
 
-    for i in range(200):
-        generatedOUTeams.append(TeamReport(team=builder.generateOUTeam(),type='Random'))
+    # We generate our starting teams. makePopulation will split the generated team types evenly unless specified otherwise, so for now we get an even split
+    trainTeamReports = makePopulation(basePopulationNum)
 
-    generatedRandomTeams = []
+    # Same for our opponents
+    opponentTeamReports = makePopulation(numBattles)
 
-    for i in range(0):
-        generatedRandomTeams.append(TeamReport(team=builder.generateRandomLegalTeam(),type='Random'))
+    # Next we will create our player agents. Battling is a little costly of time, so we run 8 battles at a time.
+    # To do this, we will generate players who will use the training teams, and opponents in batches.
+    trainingPlayers = [SimpleHeuristicsPlayer(battle_format='gen9ou') for i in range(numPairs)]
+    opponentPlayers = [SimpleHeuristicsPlayer(battle_format='gen9ou') for i in range(numPairs)]
 
-    # print("testing team:",generatedOUTeams[0].team)
+    start = time.perf_counter()
 
-    # print(builder.generatePokePaste(generatedOUTeams[0].team))
+    # print(f"-------------------------------- Initial Breakdown --------------------------------")
+    # and run a little visual report
+    # teamsBreakdown(trainTeamReports, askForInput=False)
 
-    givenTeam = TeamReport(team=sampleTeams.teams[0],type=builder.TeamType.SampleTeam)
+    # Okay now we start trainin! Queue training music!!!!
+    for j in range(maxTraining):
 
-    print(builder.generatePokePaste(sampleTeams.teams[0]))
+        # For each iteration, we start with some good ol' fashion battling, so we can collect data on who performed best
+        await runTraining(trainTeamReports,opponentTeamReports,trainingPlayers,opponentPlayers,numBattles=numBattles,numPairs=numPairs)
 
-    player_1 = SimpleHeuristicsPlayer(battle_format='gen9ou',team=builder.generatePokePaste(givenTeam.team))
-    player_2 = SimpleHeuristicsPlayer(battle_format='gen9ou',team=builder.generatePokePaste(generatedOUTeams[0].team))
+        # Speaking of, once that is done, we grab the top 20% of performing teams. To do that first, we must order them
+        bestPerformingTeams = sorted(trainTeamReports, key=lambda currTeamReport: currTeamReport.winRate, reverse=True)
 
-    for i in range(200):
+        # Now with them in a list, we keep only the top 20% 
+        bestPerformingTeams = bestPerformingTeams[0:math.ceil(len(bestPerformingTeams)*topTeamsVal)]
 
-        # player_1.update_team(builder.generatePokePaste(generatedOUTeams[i].team))
-        player_2.update_team(builder.generatePokePaste(generatedOUTeams[i].team))
+        # print(f"Size of original list: {len(trainTeamReports)}, size of 20%: {len(bestPerformingTeams)}")
 
-        await player_1.battle_against(player_2, n_battles=1)
+        # Time for some good ol crossover, randomly picking parents from the top 20 to pair with each other til we have enough
+        for i in range(basePopulationNum - len(bestPerformingTeams)):
 
-        givenTeam.wins += player_1.n_won_battles
-        givenTeam.losses += player_2.n_won_battles
-        generatedOUTeams[i].losses += player_1.n_won_battles
-        generatedOUTeams[i].wins += player_2.n_won_battles
+            randomParent1, randomParent2 = random.sample(bestPerformingTeams, 2)
 
-        player_1.reset_battles()
-        player_2.reset_battles()
+            # Yayyy now we crossover! Time for reproduction! 
+            childTeam = builder.crossTeams(randomParent1.team,randomParent2.team)
 
-    print(givenTeam)
+            # We also roll the dice to see if we mutate the baby
+            if random.random() < monMutateChance:
+                builder.mutateTeam(childTeam, builder.TeamType.LegalTeam)
 
-    # print(f"Finished battles: {player_1.n_finished_battles}")
-    # print(f"Player 1 wins: {player_1.n_won_battles}")
-    # print(f"Player 2 wins: {player_2.n_won_battles}")
+            # As well as a random set on that team
+            if random.random() < setMutateChance:
+                builder.mutateSet(childTeam)
 
-def makePopulation(size, ouFraction=0.5):
+            # Then we append that child to our bestPerformingTeams list!! First putting it in its own teamreport 
+            childTeamReport = TeamReport(childTeam,builder.TeamType.ChildTeam)
+            bestPerformingTeams.append(childTeamReport)
+
+        # Reassign trainTeamReports to be of the new population
+        trainTeamReports = bestPerformingTeams
+
+        # print(f"-------------------------------- Iteration {j} Breakdown --------------------------------")
+        # # and run a little visual report
+        # teamsBreakdown(trainTeamReports, askForInput=True)
+        
+        
+    elapsedTime = time.perf_counter() - start
+    print(f"{elapsedTime:.1f}s total")
+
+async def runTraining(inTrainReports, inOppReports, trainPlayers, oppPlayers, numBattles, numPairs):
+
+    for curTrainingTeamReport in inTrainReports:
+
+        # All 8 training players will use the same team for each loop, so we set it here
+        currTrainTeamPokePaste = builder.generatePokePaste(curTrainingTeamReport.team)
+
+        # Well actually we set it here, the above just makes a PokePaste for the current training team
+        for player in trainPlayers:
+            player.update_team(currTrainTeamPokePaste)
+
+        # Ok let's fire up the meat grinder and get to some training
+        for i in range(0, numBattles, numPairs):
+
+            # We first gather the 8 opponent teams for the current round, which are stored in the opponentTeams list
+            roundTeamReports = inOppReports[i:i + numPairs]
+
+            # then we pair together each player, opponent, and the opponent's respective team for convenience
+            matches = list(zip(trainPlayers, oppPlayers, roundTeamReports))
+
+            # Update each opponent's team
+            for player, opponent, opponentReport in matches:
+                opponent.update_team(builder.generatePokePaste(opponentReport.team))
+
+            # Then finally send them off to fight
+            await asyncio.gather(*(
+                player.battle_against(opponent, n_battles=1)
+                for player, opponent, opponentReport in matches
+            ))
+
+            # Once each fight is over, we record the results
+            for player, opponent, opponentReport in matches:
+                curTrainingTeamReport.wins += player.n_won_battles
+                curTrainingTeamReport.losses += opponent.n_won_battles
+
+                opponentReport.wins += opponent.n_won_battles
+                opponentReport.losses += player.n_won_battles
+
+                # We don't really need the stats on each player to be anything, so we reset them for the next loop
+                player.reset_battles()
+                opponent.reset_battles()
+
+def teamsBreakdown(inTeamReports, askForInput=False):
+    print("---------------------------------------------------------------------------------------------------------")
+    for team in inTeamReports:
+        print(team)
+        print("---------------------------------------------------------------------------------------------------------")
+    if askForInput:
+        input("Press enter to continue...")
+
+def makePopulation(size, ouFraction=0.5, seed=None):
+
+    # We set a seed before generation if we want to repeatedly check the same results. Setting the seed here affects the seed used by builder.py
+    # if seed is not None:
+    #     print(f"setting seed as: {seed}")
+    #     random.seed(seed)
+        
     amountOU = int(size * ouFraction)
     population = [TeamReport(builder.generateOUTeam(),type=builder.TeamType.OU) for i in range(amountOU)]
     population += [TeamReport(builder.generateRandomLegalTeam(),type=builder.TeamType.LegalTeam) for i in range(size - amountOU)]
+
+    # then we set seed to None, just in case we did have a seed
+    # random.seed(None)
+
     return population
 
 if __name__ == "__main__":

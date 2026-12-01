@@ -28,6 +28,7 @@ class TeamType(Enum):
     OU = 0
     LegalTeam = 1
     SampleTeam = 2
+    ChildTeam = 3
 
 bannedPokemon = {
     'Roaring Moon',
