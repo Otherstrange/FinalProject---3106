@@ -60,11 +60,11 @@ class TeamReport:
 async def main():
 
     # Determines how many initial teams there are
-    basePopulationNum = 50
+    basePopulationNum = 30
     # Determines how many opponent teams are generated, and as a result, how many battles occur for each generated training team
-    numBattles = 100
+    numBattles = 256
     # Determines the max amount of training loops
-    maxTraining = 5
+    maxTraining = 1
     # Determines the amount of kept teams during each training iteration
     topTeamsVal = 0.2
     # Determines the odds of Pokemon mutation occurring, swapping one mon for another
@@ -73,6 +73,8 @@ async def main():
     setMutateChance = 0.2
     # Determines the amount of pairs of players and opponents
     numPairs = 8
+    # Determines the amount of timing test runs
+    timingTest = 5
 
     # We generate our starting teams. makePopulation will split the generated team types evenly unless specified otherwise, so for now we get an even split
     trainTeamReports = makePopulation(basePopulationNum)
@@ -80,16 +82,18 @@ async def main():
     # Same for our opponents
     opponentTeamReports = makePopulation(numBattles)
 
-    # Next we will create our player agents. Battling is a little costly of time, so we run 8 battles at a time.
-    # To do this, we will generate players who will use the training teams, and opponents in batches.
+    # Next we will create our player agents. Battling is a little costly of time, so we run battles equal to the amount of pairs at a time.
+    # To do this, we will generate players who will use the training teams, and opponents, in batches.
     trainingPlayers = [SimpleHeuristicsPlayer(battle_format='gen9ou') for i in range(numPairs)]
     opponentPlayers = [SimpleHeuristicsPlayer(battle_format='gen9ou') for i in range(numPairs)]
 
-    start = time.perf_counter()
+    # start = time.perf_counter()
 
-    # print(f"-------------------------------- Initial Breakdown --------------------------------")
+    print(f"-------------------------------- Initial Breakdown --------------------------------")
     # and run a little visual report
-    # teamsBreakdown(trainTeamReports, askForInput=False)
+    teamsBreakdown(trainTeamReports, askForInput=False)
+
+    # await timingPairTest(trainTeamReports,opponentTeamReports,trainingPlayers,opponentPlayers,numBattles=numBattles,numPairs=numPairs, loopAmount=timingTest)
 
     # Okay now we start trainin! Queue training music!!!!
     for j in range(maxTraining):
@@ -128,13 +132,13 @@ async def main():
         # Reassign trainTeamReports to be of the new population
         trainTeamReports = bestPerformingTeams
 
-        # print(f"-------------------------------- Iteration {j} Breakdown --------------------------------")
-        # # and run a little visual report
-        # teamsBreakdown(trainTeamReports, askForInput=True)
+        print(f"-------------------------------- Iteration {j} Breakdown --------------------------------")
+        # and run a little visual report
+        teamsBreakdown(trainTeamReports, askForInput=True)
         
         
-    elapsedTime = time.perf_counter() - start
-    print(f"{elapsedTime:.1f}s total")
+    # elapsedTime = time.perf_counter() - start
+    # print(f"{elapsedTime:.1f}s total for pairs {numPairs}")
 
 async def runTraining(inTrainReports, inOppReports, trainPlayers, oppPlayers, numBattles, numPairs):
 
@@ -201,6 +205,24 @@ def makePopulation(size, ouFraction=0.5, seed=None):
     # random.seed(None)
 
     return population
+
+async def timingPairTest(inTrainReports, inOppReports, trainPlayers, oppPlayers, numBattles, numPairs, loopAmount):
+
+    timingAmounts = []
+
+    for i in range(loopAmount):
+
+        timingStart = time.perf_counter()
+
+        await runTraining(inTrainReports,inOppReports,trainPlayers,oppPlayers,numBattles=numBattles,numPairs=numPairs)
+
+        elapsedTime = time.perf_counter() - timingStart
+
+        timingAmounts.append(elapsedTime)
+
+    average = sum(timingAmounts) / len(timingAmounts)
+
+    print(f"{average:.1f}s average for pairs {numPairs}, loop amount: {loopAmount}")
 
 if __name__ == "__main__":
     asyncio.run(main())
