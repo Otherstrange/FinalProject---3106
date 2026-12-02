@@ -108,8 +108,11 @@ def generateRandomMon(gen9Mons):
     # First we get a randomly selected Pokemon
     randomMon = random.choice(gen9Mons)
 
+    # We'll need a local copy of the list, as removing from it in the same loop that is going over the list could be problematic
+    copygen9Mons = list(gen9Mons)
+
     # Now we will remove it. This loop is only necessary to remove forms of a same mon, but it would be cumbersome to try to figure out if each mon has a form, and it shouldn't take too many resources
-    for mon in gen9Mons:
+    for mon in copygen9Mons:
         # If the name of the base forme for the given mon is the same as the base forme of the randomly selected mon...
         if baseForme.get(mon,mon) == baseForme.get(randomMon,randomMon):
             # We remove it. This will also remove any Pokemon without a base forme
@@ -220,8 +223,10 @@ def mutateTeam(team, teamType):
         gen9OUDataMonList = list(Gen9LegalTiersData)
 
     # Also, we need to remove any Pokemon already on our team 
+    # Local copy to not affect indexing or whatever
+    localGen9OUDataMonList = list(gen9OUDataMonList)
     for pokemon, set in team:
-        for mon in gen9OUDataMonList:
+        for mon in localGen9OUDataMonList:
             # If the name of the base forme for the given mon is the same as the base forme of the randomly selected mon...
             if baseForme.get(mon,mon) == baseForme.get(pokemon,pokemon):
                 # We remove it. This will also remove any Pokemon without a base forme, since they will pass the above check
@@ -365,7 +370,15 @@ def crossTeams(team1, team2):
 
     return childTeam
 
+# def checkDuplicates(team):
+
+
+
+
 showdownPokedex, gen9OUData, Gen9LegalTiersData = startup()
+
+# gen9OUData = sorted(list(gen9OUData))
+# Gen9LegalTiersData = sorted(list(Gen9LegalTiersData))
 
 # Used to filter out forms of a given mon after it is selected.
 for entry in showdownPokedex.values():
@@ -373,82 +386,3 @@ for entry in showdownPokedex.values():
     baseForme[monName] = entry.get('baseSpecies',monName)
 
 # -------------------------------------------------------------------------------------------------------------------------
-
-# for key in showdownPokedex:
-#     if 'ogerpon' in key:
-#         print(key)
-
-# testlist = list(Gen9LegalTiersData)
-
-# generateRandomMon(testlist)
-
-# for key in gen9OUData.keys():
-    # if 'Ogerpon' in key:
-        # print(key)
-
-# print(baseForme.get('Ogerpon'))
-# print(baseForme.get('Ogerpon-Wellspring'))
-
-# generateRandomMon(testlist)
-
-# for key in showdownPokedex:
-#     if 'landorus' in key:
-#         print(key)
-#         for furtherkeys in showdownPokedex[key].keys():
-#             print(furtherkeys
-
-# for i in range(100):
-#     team1 = generateOUTeam()
-#     team2 = generateOUTeam()
-
-#     childteam = crossTeams(team1,team2)
-
-# print("\nteam1:---------------------------")
-# for mon, setinfo in team1:
-#     print(mon,"\n   ",setinfo[0])
-
-# print("\nteam2:---------------------------")
-# for mon, setinfo in team2:
-#     print(mon,"\n   ",setinfo[0])
-
-# print("\nreturned child team:---------------------------")
-# for mon, setinfo in childteam:
-#     print(mon,"\n   ",setinfo[0])
-
-# for pokemon, (set, info) in team:
-#     print(pokemon, set)
-
-# mutateSet(team)
-
-# mutateTeam(team, TeamType.LegalTeam)
-
-# print("-------------------------------")
-
-# for pokemon, (set, info) in team:
-#     print(pokemon, set)
-
-# print(generatePokePaste(ouTeam))
-
-# legalTeam = generateRandomLegalTeam()
-# for pokemon, (set, info) in legalTeam:
-#     print(pokemon, set)
-
-# print(generatePokePaste(legalTeam))
-
-# smaller6 = 0
-
-# for i in range(100):
-
-#     legalTeam = generateRandomLegalTeam()
-
-#     if len(legalTeam) < 6:
-#         smaller6 += 1
-#         print("NEW TEAM---------------------------------------------------------------------------------------------------")
-#         for pokemon, set in legalTeam:
-#             print(pokemon, set)
-
-# print("teams less than 6:",smaller6)
-
-
-
-# print(generatePokePaste(legalTeam))
