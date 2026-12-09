@@ -1,9 +1,11 @@
 from poke_env.data import GenData
+from poke_env.battle import Move, MoveCategory
 import json
 import requests
 from pathlib import Path
 import random
 import re
+from collections import Counter
 from enum import Enum
 
 pokemonData = GenData.from_gen(9)
@@ -370,14 +372,26 @@ def crossTeams(team1, team2):
 
     return childTeam
 
-# def checkDuplicates(team):
+def isStatusMove(moveName):
+    # Quick check to see if a move is a status move
+    # As the IDs of the move name are lower case versions of their normal selves with any special characters removed, we have to convert move names to that before indexing
+    subMoveName = re.sub(r"[^a-z0-9]", "", moveName.lower()) 
+
+    # Then we return if it is a status move or not
+    return Move(subMoveName, gen=9).category == MoveCategory.STATUS
+
+def pokemonTypes(pokemon):
+    counts = Counter()
+    for pokemonType in showdownPokedex[re.sub(r"[^a-z0-9]", "", pokemon.lower())]["types"]:
+        counts[pokemonType] += 1
+    return dict(counts)
 
 showdownPokedex, gen9OUData, Gen9LegalTiersData = startup()
 
 # gen9OUData = sorted(list(gen9OUData))
 # Gen9LegalTiersData = sorted(list(Gen9LegalTiersData))
 
-# Used to filter out forms of a given mon after it is selected.
+# Used to filter out forms of a given mon after it is selected. We just generate them here as its a thing only we need
 for entry in showdownPokedex.values():
     monName = entry['name']
     baseForme[monName] = entry.get('baseSpecies',monName)

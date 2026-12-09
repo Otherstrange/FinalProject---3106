@@ -4,13 +4,15 @@ import random
 import builder
 import math
 import sampleTeams
-from poke_env.player import RandomPlayer
+from collections import Counter
 from poke_env.player import SimpleHeuristicsPlayer
 from enum import Enum
 
 # node pokemon-showdown start --no-security
 
 block = "\u2B1C\u2B1C\u2B1C\u2B1C\u2B1C\u2B1C\u2B1C\u2B1C\u2B1C\u2B1C\u2B1C\u2B1C\u2B1C\u2B1C\u2B1C\u2B1C\u2B1C\u2B1C\u2B1C\u2B1C\u2B1C\u2B1C\u2B1C\u2B1C"
+
+ALL_TYPES = ["Normal", "Fire", "Water", "Electric", "Grass", "Ice", "Fighting", "Poison", "Ground", "Flying", "Psychic", "Bug", "Rock", "Ghost", "Dragon", "Dark", "Steel", "Fairy"]
 
 def winRateCalc(wins, losses):
     total = wins + losses
@@ -25,11 +27,7 @@ class TeamGroup:
         self.name = name
         self.reports = reports
 
-    def _rate(self, wins, losses):
-        total = wins + losses
-        return wins / total if total else 0.0
-
-    # totals per opponent type
+    # ---------- total per opponent type ----------
     @property
     def winOU(self):      return sum(report.winOU for report in self.reports)
     @property
@@ -43,19 +41,53 @@ class TeamGroup:
     @property
     def lossSample(self): return sum(report.lossSample for report in self.reports)
 
-    # win rates
+    # ---------- win rates ----------
     @property
-    def winRateOU(self):      return self._rate(self.winOU, self.lossOU)
+    def winRateOU(self):      return winRateCalc(self.winOU, self.lossOU)
     @property
-    def winRateRandom(self):  return self._rate(self.winRandom, self.lossRandom)
+    def winRateRandom(self):  return winRateCalc(self.winRandom, self.lossRandom)
     @property
-    def winRateSample(self):  return self._rate(self.winSample, self.lossSample)
+    def winRateSample(self):  return winRateCalc(self.winSample, self.lossSample)
 
     @property
     def winRateOverall(self):
         wins = self.winOU + self.winRandom + self.winSample
         losses = self.lossOU + self.lossRandom + self.lossSample
-        return self._rate(wins, losses)
+        return winRateCalc(wins, losses)
+
+    # ---------- functions ----------
+
+    def statusMoveAmount(self):
+        # We will loop over each team we have, and record its total status and damage moves
+        totalStatus = 0
+        totalDamage = 0
+        for report in self.reports:
+            localStatus, localDamage = report.statusMoveAmount()
+            totalStatus += localStatus
+            totalDamage += localDamage
+        return totalStatus, totalDamage
+
+    def typeDistribution(self):
+        counts = Counter()
+        for report in self.reports:
+            counts.update(report.typeDistribution())
+        return dict(counts)
+
+    # ---------- text ----------
+    def statusAmountString(self):
+        totalStatus = totalDamage = 0
+        for report in self.reports:
+            localStatus, localDamage = report.statusMoveAmount()
+            totalStatus+=localStatus
+            totalDamage+=localDamage
+        return (f"Total status moves: {totalStatus}, total direct damaging moves: {totalDamage}")
+
+    def typeChartString(self):
+        width=4
+        counts = self.typeDistribution()
+        names = "".join(t[:3].ljust(width) for t in ALL_TYPES)
+        values = "".join((str(counts[t]) if counts.get(t) else "\u00B7").ljust(width) for t in ALL_TYPES)
+        return names + "\n" + values
 
     def __str__(self):
         return "\n".join([
@@ -134,7 +166,26 @@ class TeamReport:
     def testingWinRate(self):
         return winRateCalc(self.testingWins, self.testingLosses)
 
-    # ---------- actions (plain methods, called with parentheses) ----------
+    # ---------- functions ----------
+    def statusMoveAmount(self):
+        # We will loop over the moves each Pokemon in our team has, and report back both the total amount of status moves, as well as non-status moves
+        totalStatus = 0
+        totalDamage = 0
+        for name, (setName, setInfo) in self.team:
+            for move in setInfo["moves"]:
+                # If the helper function says it is a status move
+                if builder.isStatusMove(move):
+                    totalStatus += 1
+                else:
+                    totalDamage += 1
+        return totalStatus, totalDamage
+
+    def typeDistribution(self):
+        counts = Counter()
+        for name, (setName, setInfo) in self.team:
+            counts.update(builder.pokemonTypes(name))
+        return dict(counts)
+
     def resetTrainingStats(self):
         self.winsTraining = 0
         self.lossesTraining = 0
@@ -153,6 +204,26 @@ class TeamReport:
     # ---------- text ----------
     def teamString(self):
         return " | ".join(f"{mon} ({setInfo[0]})" for mon, setInfo in self.team)
+
+    def statusAmountString(self):
+        totalStatus, totalDamage = self.statusMoveAmount()
+        return (f"Total status moves: {totalStatus}, total direct damaging moves: {totalDamage}")
+
+    def typeChartString(self):
+        counts = self.typeDistribution()
+        width = 4
+        names = "".join(type[:3].ljust(width) for type in ALL_TYPES)
+        values = "".join((str(counts[type]) if counts.get(type) else "\u00B7").ljust(width) for type in ALL_TYPES)
+        return names + "\n" + values
+
+    def microBreakdownString(self):
+        rates = " | ".join([
+            f"Sample {self.winRateSample:.0%}",
+            f"OU {self.winRateOU:.0%}",
+            f"Random {self.winRateRandom:.0%}",
+            f"Overall {self.testingWinRate:.0%}",
+        ])
+        return " | ".join(f"{mon}" for mon, setInfo in self.team) + "  \u2B1C  " + rates
 
     def testingString(self):
         return "\n".join([
@@ -180,7 +251,7 @@ async def main():
     # Determines how many opponents of each team type are generated for testing
     numTestingBattles = 256
     # Determines the max amount of training loops
-    maxTraining = 1
+    maxTraining = 10
     # Determines the amount of kept teams during each training iteration
     topTeamsVal = 0.2
     # Determines the odds of Pokemon mutation occurring, swapping one mon for another
@@ -205,7 +276,7 @@ async def main():
         numTrainingBattles = 8
         numTestingBattles = 8
         maxTraining = 1
-        boolAskForInput = True
+        boolAskForInput = False
 
     # We generate our starting teams. makePopulation will split the generated team types evenly unless specified otherwise, so for now we get an even split
     trainTeamReportGroup = TeamGroup("Training Reports",makePopulation(basePopulationNum,seed=teamSeed,ouFraction=ouSplit))
@@ -238,38 +309,44 @@ async def main():
         # Now with them in a list, we keep only the top 20% 
         bestPerformingTeams = bestPerformingTeams[0:math.ceil(len(bestPerformingTeams)*topTeamsVal)]
 
-        # print(f"Size of original list: {len(trainTeamReports)}, size of 20%: {len(bestPerformingTeams)}")
+        # If we are on the last loop, there is no more need for breeding, so we just take the top 20 and move on
+        if j != maxTraining - 1:
 
-        # Time for some good ol crossover, randomly picking parents from the top 20 to pair with each other til we have enough
-        for i in range(basePopulationNum - len(bestPerformingTeams)):
+            # Time for some good ol crossover, randomly picking parents from the top 20 to pair with each other til we have enough
+            for i in range(basePopulationNum - len(bestPerformingTeams)):
 
-            randomParent1, randomParent2 = random.sample(bestPerformingTeams, 2)
+                randomParent1, randomParent2 = random.sample(bestPerformingTeams, 2)
 
-            # Yayyy now we crossover! Time for reproduction! 
-            childTeam = builder.crossTeams(randomParent1.team,randomParent2.team)
+                # Yayyy now we crossover! Time for reproduction! 
+                childTeam = builder.crossTeams(randomParent1.team,randomParent2.team)
 
-            # We also roll the dice to see if we mutate the baby
-            if random.random() < monMutateChance:
-                builder.mutateTeam(childTeam, builder.TeamType.Random)
+                # We also roll the dice to see if we mutate the baby
+                if random.random() < monMutateChance:
+                    builder.mutateTeam(childTeam, builder.TeamType.Random)
 
-            # As well as a random set on that team
-            if random.random() < setMutateChance:
-                builder.mutateSet(childTeam)
+                # As well as a random set on that team
+                if random.random() < setMutateChance:
+                    builder.mutateSet(childTeam)
 
-            # Then we append that child to our bestPerformingTeams list!! First putting it in its own teamreport 
-            childTeamReport = TeamReport(childTeam,builder.TeamType.ChildTeam)
-            bestPerformingTeams.append(childTeamReport)
+                # Then we append that child to our bestPerformingTeams list!! First putting it in its own teamreport 
+                childTeamReport = TeamReport(childTeam,builder.TeamType.ChildTeam)
+                bestPerformingTeams.append(childTeamReport)
 
-        # Reassign trainTeamReports to be of the new population
-        trainTeamReportGroup.reports = bestPerformingTeams
+                # Reassign trainTeamReports to be of the new population
+                trainTeamReportGroup.reports = bestPerformingTeams
 
-        print(f"{block} Iteration {j} Breakdown {block}")
-        # and run a little visual report
-        teamsBreakdown(trainTeamReportGroup, askForInput=boolAskForInput)
+                print(f"{block} Iteration {j} Breakdown {block}")
+                # and run a little visual report
+                teamsBreakdown(trainTeamReportGroup, askForInput=boolAskForInput)
 
-        # Before continuing, we reset the training stats for each team
-        for team in trainTeamReportGroup.reports:
-            team.resetTrainingStats()
+                # Before continuing, we reset the training stats for each team
+                for team in trainTeamReportGroup.reports:
+                    team.resetTrainingStats()
+
+        else:
+            # In the case it is the last loop, we simply reassign the top 20 teams to our group for testing
+            trainTeamReportGroup.reports = bestPerformingTeams
+
 
     print(f"{block} TRAINING OVER, TIME TO TEST! {block}")
 
@@ -290,7 +367,7 @@ async def main():
     baselineRandomTeamReports = await createBaselines(basePopulationNum,testRandomReports,testOUReports,testSampleReports,trainingPlayers,opponentPlayers,numTestingBattles,numPairs,0)
     baselineRandomTeamReports.name = "Baseline Random"
 
-    testBreakdown(trainTeamReportGroup, baselineOUTeamReports, baselineRandomTeamReports, boolAskForInput)
+    testBreakdown(trainTeamReportGroup, baselineOUTeamReports, baselineRandomTeamReports)
 
     # elapsedTime = time.perf_counter() - start
     # print(f"{elapsedTime:.1f}s total for pairs {numPairs}")
@@ -399,22 +476,70 @@ def teamsBreakdown(inTeamReportGroup, askForInput=False):
     if askForInput:
         input("Press enter to continue...")
 
-def testBreakdown(inTeamReportGroup, baselineOUReportGroup, baselineRandomReportGroup, askForInput=False):
+def testBreakdown(inTeamReportGroup, baselineOUReportGroup, baselineRandomReportGroup):
+    reports = inTeamReportGroup.reports
 
-    print(f"{block} TEST REPORT {block}")
+    # We will continually run this loop until the user requests it be broken
+    while True:
+        print("\n" * 60)
+        print(f"{block} TEST REPORT {block}")
+        print(inTeamReportGroup)
+        print(baselineOUReportGroup)
+        print(baselineRandomReportGroup)
+        print()
 
-    print(inTeamReportGroup)
-    print(baselineOUReportGroup)
-    print(baselineRandomReportGroup)
+        print(inTeamReportGroup.statusAmountString())
+        print(inTeamReportGroup.typeChartString())
+        print()
 
-    for team in inTeamReportGroup.reports:
-        print("Pokemon on team:")
+        for i, report in enumerate(reports):
+            print(f"{i}: {report.microBreakdownString()}")
+        print()
+
+        text = input(f"Enter a team id (0-{len(reports) - 1}) to view it, or q to quit: ").strip().lower()
+
+        # Return if the user wants to exit
+        if text == "q":
+            return
+
+        # Get mad at them for stupidity
+        if not text.isdigit():
+            input("Please enter a number or q. Press enter...")
+            continue
+
+        # Otherwise, they have provided a number, though possibly not one that corresponds to an id
+        teamId = int(text)
+
+        # Yell at them if they provide the wrong id
+        if not 0 <= teamId < len(reports):
+            input("No team with that id. Press enter...")
+            continue
+
+        specificTeamViewer(reports[teamId], teamId)
+
+def specificTeamViewer(team, teamId):
+
+    # We will continually run this loop until the user requests it be broken.
+    while True:
+        print("\n" * 60)
+        print(team.testingString())
         print(team.teamString())
-        team.printTestingStats()
-        print("---------------------------------------------------------------------------------------------------------")
+        print(team.statusAmountString())
+        print(team.typeChartString())
+        print()
+        print(f"Team {teamId}:  [p] pokepaste   [b] back")
+        choice = input("> ").strip().lower()
 
-    if askForInput:
-        input("Press enter to continue...")
+        if choice == "p":
+            print("\n" * 60)
+            print(builder.generatePokePaste(team.team))
+            input("Press enter to go back...")
+
+        elif choice == "b":
+            return
+
+        else:
+            input("Unknown option. Press enter...")
 
 def makePopulation(size, ouFraction=0.5, seed=None):
 
