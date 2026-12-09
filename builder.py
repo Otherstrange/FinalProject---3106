@@ -26,7 +26,7 @@ cutoffThresholdProject = cutoffThresholdOU / 2 / 100
 
 class TeamType(Enum):
     OU = 0
-    LegalTeam = 1
+    Random = 1
     SampleTeam = 2
     ChildTeam = 3
 
@@ -371,9 +371,6 @@ def crossTeams(team1, team2):
     return childTeam
 
 # def checkDuplicates(team):
-
-
-
 
 showdownPokedex, gen9OUData, Gen9LegalTiersData = startup()
 
