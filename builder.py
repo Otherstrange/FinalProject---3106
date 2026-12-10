@@ -189,7 +189,12 @@ def generateSetString(mon, setInfo):
 
     currentSetList.append(f"EVs: {" / ".join(EVsStringList)}")
 
-    currentSetList.append(f"{setInfo['nature']} Nature")
+    nature = setInfo.get("nature")
+    # Some Pokemon have multiple viable natures per set, so here we will just choose the first
+    if isinstance(nature, list):
+        nature = nature[0]          
+    if nature:
+        currentSetList.append(f"{nature} Nature")
 
     # Generally speaking all Pokemon have their IVs maxed out, though some may have one or two at different levels. We account for that here
     IVsStringList = []
@@ -388,6 +393,7 @@ def pokemonTypes(pokemon):
 
 showdownPokedex, gen9OUData, Gen9LegalTiersData = startup()
 
+# Sort them to allow for repetition
 # gen9OUData = sorted(list(gen9OUData))
 # Gen9LegalTiersData = sorted(list(Gen9LegalTiersData))
 

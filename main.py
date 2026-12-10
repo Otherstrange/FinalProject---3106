@@ -19,14 +19,14 @@ async def main():
         config.BASEPOPULATIONNUM = 8
         config.NUMTRAININGBATTLES = 8
         config.NUMTESTINGBATTLES = 8
-        config.MAXTRAINING = 5
+        config.MAXTRAINING = 1
         config.BOOLASKFORINPUT = False
 
     # We generate our starting teams. makePopulation will split the generated team types evenly unless specified otherwise, so for now we get an even split
     trainTeamReportGroup = TeamGroup("Training Reports",makePopulation(config.BASEPOPULATIONNUM,seed=config.TEAMSEED,ouFraction=config.OUSPLIT))
 
     # Same for our opponents
-    opponentTeamReportGroup = TeamGroup("Opponent Reports",makePopulation(config.NUMTRAININGBATTLES,seed=config.TEAMSEED,ouFraction=config.OUSPLIT))
+    oppTrainReportGroup = TeamGroup("Opponent Reports",makePopulation(config.NUMTRAININGBATTLES,seed=config.TEAMSEED,ouFraction=config.OUSPLIT))
 
     # Next we will create our player agents. Battling is a little costly of time, so we run battles equal to the amount of pairs at a time.
     # To do this, we will generate players who will use the training teams, and opponents, in batches.
@@ -49,7 +49,7 @@ async def main():
     for j in range(config.MAXTRAINING):
 
         # For each iteration, we start with some good ol' fashion battling, so we can collect data on who performed best
-        await runTraining(trainTeamReportGroup,opponentTeamReportGroup,trainingPlayers,opponentPlayers,numBattles=config.NUMTRAININGBATTLES,numPairs=config.NUMPAIRS)
+        await runTraining(trainTeamReportGroup,oppTrainReportGroup,trainingPlayers,opponentPlayers,numBattles=config.NUMTRAININGBATTLES,numPairs=config.NUMPAIRS)
 
         # Speaking of, once that is done, we grab the top 20% of performing teams. To do that first, we must order them
         bestPerformingTeams = sorted(trainTeamReportGroup.reports, key=lambda currTeamReport: currTeamReport.winRateTraining, reverse=True)
@@ -130,12 +130,12 @@ async def main():
     await runTesting(trainTeamReportGroup,testRandomReports,testOUReports,testSampleReports,trainingPlayers,opponentPlayers,config.NUMTESTINGBATTLES,config.NUMPAIRS)
 
     # Additionally, we need both random teams and OU teams to use as a baseline for comparison to the generated teams. Our helper function will help with that
-    baselineOUTeamReports = await createBaselines(config.BASEPOPULATIONNUM,testRandomReports,testOUReports,testSampleReports,trainingPlayers,opponentPlayers,config.NUMTESTINGBATTLES,config.NUMPAIRS,1)
+    baselineOUTeamReports = await createBaselines(config.BASEPOPULATIONNUM,oppTrainReportGroup,testRandomReports,testOUReports,testSampleReports,trainingPlayers,opponentPlayers,config.NUMTESTINGBATTLES,config.NUMPAIRS,1)
     baselineOUTeamReports.name = "Baseline OU"
-    baselineRandomTeamReports = await createBaselines(config.BASEPOPULATIONNUM,testRandomReports,testOUReports,testSampleReports,trainingPlayers,opponentPlayers,config.NUMTESTINGBATTLES,config.NUMPAIRS,0)
+    baselineRandomTeamReports = await createBaselines(config.BASEPOPULATIONNUM,oppTrainReportGroup,testRandomReports,testOUReports,testSampleReports,trainingPlayers,opponentPlayers,config.NUMTESTINGBATTLES,config.NUMPAIRS,0)
     baselineRandomTeamReports.name = "Baseline Random"
 
-    testBreakdown(trainTeamReportGroup, baselineOUTeamReports, baselineRandomTeamReports, stats)
+    testBreakdown(trainTeamReportGroup, baselineOUTeamReports, baselineRandomTeamReports, stats, config.TEAMSEED)
 
     # elapsedTime = time.perf_counter() - start
     # print(f"{elapsedTime:.1f}s total for pairs {numPairs}")
@@ -225,13 +225,23 @@ async def runBattleSet(inTeamReport, inOppTeamReportGroup, players, oppPlayers, 
             player.reset_battles()
             opponent.reset_battles()
 
-async def createBaselines(baselineSize, inOppRandomReportGroup, inOppOUReportGroup, inSampleReportGroup, baselinePlayers, oppPlayers, numTestBattles, numPairs, ouFrac, seed=None):
+async def createBaselines(baselineSize, inTrainOppReportGroup, inOppRandomReportGroup, inOppOUReportGroup, inSampleReportGroup, basePlayers, oppPlayers, numTestBattles, numPairs, ouFrac, seed=None):
 
     # first we create the baseline reports, using the specified ou fraction.
     baselineTeamReportGroup = TeamGroup("baseline report",makePopulation(baselineSize,seed=seed,ouFraction=ouFrac))
 
+    # Run them through one iteration of training
+    await runTraining(baselineTeamReportGroup,inTrainOppReportGroup,basePlayers,oppPlayers,numBattles=config.NUMTRAININGBATTLES,numPairs=config.NUMPAIRS)
+
+    # Then extract the top performing teams as defined by TOPTEAMSVAL
+    bestPerformingTeams = sorted(baselineTeamReportGroup.reports, key=lambda currTeamReport: currTeamReport.winRateTraining, reverse=True)
+    bestPerformingTeams = bestPerformingTeams[0:math.ceil(len(bestPerformingTeams)*config.TOPTEAMSVAL)]
+
+    # Reassign to baselineTeamReportGroup
+    baselineTeamReportGroup.reports = bestPerformingTeams
+
     # Then run them through testing
-    await runTesting(baselineTeamReportGroup,inOppRandomReportGroup,inOppOUReportGroup,inSampleReportGroup,baselinePlayers,oppPlayers,numTestBattles,numPairs)
+    await runTesting(baselineTeamReportGroup,inOppRandomReportGroup,inOppOUReportGroup,inSampleReportGroup,basePlayers,oppPlayers,numTestBattles,numPairs)
 
     # Finally, return the object
     return baselineTeamReportGroup
@@ -244,17 +254,19 @@ def teamsBreakdown(inTeamReportGroup, askForInput=False):
     if askForInput:
         input("Press enter to continue...")
 
-def testBreakdown(inTeamReportGroup, baselineOUReportGroup, baselineRandomReportGroup, stats):
+def testBreakdown(inTeamReportGroup, baselineOUReportGroup, baselineRandomReportGroup, stats, seed=None):
     reports = inTeamReportGroup.reports
 
     # We will continually run this loop until the user requests it be broken
     while True:
         print("\n" * 60)
-        print(f"{config.BLOCK} TEST REPORT {config.BLOCK}")
+        print(f"{config.BLOCK} TEST REPORT (Seed Val: {seed}) {config.BLOCK}")
         print(inTeamReportGroup)
         print(baselineOUReportGroup)
         print(baselineRandomReportGroup)
         print()
+
+        print(f" -------- Stats for the surviving trained teams -------- ")
 
         print(inTeamReportGroup.statusAmountString())
         print(inTeamReportGroup.typeChartString())
