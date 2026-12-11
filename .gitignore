@@ -5,10 +5,10 @@
 
 # cached data
 cache/
-*.cache
-gen9ou-1825.json
-formats-data.js
-pokedex.js
+*.json
+gen9ou_2026-10_1825_chaos.json
+formats-data.json
+pokedex.json
 
 # python
 __pycache__/
