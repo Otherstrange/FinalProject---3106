@@ -14,13 +14,22 @@ from helperclasses import TeamGroup, TeamReport, StatTracker, BattleType
 
 async def main():
 
-    # Testing check
-    if (config.TESTINGVALS):
-        config.BASEPOPULATIONNUM = 8
-        config.NUMTRAININGBATTLES = 8
-        config.NUMTESTINGBATTLES = 8
-        config.MAXTRAINING = 1
-        config.BOOLASKFORINPUT = False
+    match config.RUNTYPE:
+
+        case 'debug':
+            config.BASEPOPULATIONNUM = 8
+            config.NUMTRAININGBATTLES = 8
+            config.NUMTESTINGBATTLES = 8
+            config.MAXTRAINING = 1
+            config.BOOLASKFORINPUT = False
+
+        case 'demo':
+            config.BASEPOPULATIONNUM = 10
+            config.NUMTRAININGBATTLES = 32
+            config.NUMTESTINGBATTLES = 64
+            config.MAXTRAINING = 5
+            config.BOOLASKFORINPUT = False
+
 
     # We generate our starting teams. makePopulation will split the generated team types evenly unless specified otherwise, so for now we get an even split
     trainTeamReportGroup = TeamGroup("Training Reports",makePopulation(config.BASEPOPULATIONNUM,seed=config.TEAMSEED,ouFraction=config.OUSPLIT))
@@ -33,7 +42,7 @@ async def main():
     trainingPlayers = [SimpleHeuristicsPlayer(battle_format='gen9ou') for i in range(config.NUMPAIRS)]
     opponentPlayers = [SimpleHeuristicsPlayer(battle_format='gen9ou') for i in range(config.NUMPAIRS)]
 
-    # start = time.perf_counter()
+    start = time.perf_counter()
 
     print(f"{config.BLOCK} Initial Breakdown {config.BLOCK}")
     # and run a little visual report
@@ -135,10 +144,10 @@ async def main():
     baselineRandomTeamReports = await createBaselines(config.BASEPOPULATIONNUM,oppTrainReportGroup,testRandomReports,testOUReports,testSampleReports,trainingPlayers,opponentPlayers,config.NUMTESTINGBATTLES,config.NUMPAIRS,0)
     baselineRandomTeamReports.name = "Baseline Random"
 
-    testBreakdown(trainTeamReportGroup, baselineOUTeamReports, baselineRandomTeamReports, stats, config.TEAMSEED)
+    elapsedTime = time.perf_counter() - start
+    print(f"{elapsedTime:.1f}s total for pairs {config.NUMPAIRS}")
 
-    # elapsedTime = time.perf_counter() - start
-    # print(f"{elapsedTime:.1f}s total for pairs {numPairs}")
+    testBreakdown(trainTeamReportGroup, baselineOUTeamReports, baselineRandomTeamReports, stats, config.TEAMSEED)
 
 async def runTraining(inTrainReportGroup, inOppReportGroup, trainPlayers, oppPlayers, numBattles, numPairs):
 

@@ -24,5 +24,5 @@ TEAMSEED = None
 OUSPLIT = 0.75
 # Variable that determines if input is asked at each breakdown
 BOOLASKFORINPUT = False
-# If set to True, auto sets some vals for testing purposes, to make everything go faster
-TESTINGVALS = False
+# Two types of runs to specify: 'debug' for very short runs to test features, or 'demo' for the demonstration
+RUNTYPE = 'demo'
