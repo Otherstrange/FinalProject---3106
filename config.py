@@ -24,5 +24,5 @@ TEAMSEED = None
 OUSPLIT = 0.75
 # Variable that determines if input is asked at each breakdown
 BOOLASKFORINPUT = False
-# Two types of runs to specify: 'debug' for very short runs to test features, or 'demo' for the demonstration
-RUNTYPE = 'demo'
+# Two types of runs to specify: 'debug' for very short runs to test features, or 'demo' for the demonstration. Otherwise, leave at None
+RUNTYPE = None
