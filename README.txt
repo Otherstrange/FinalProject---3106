@@ -36,7 +36,7 @@ Pokémon Showdown requires a reasonably recent Node.js; if npm install complains
 git clone https://github.com/smogon/pokemon-showdown.git
 cd pokemon-showdown
 npm install
-4. Start the server in its own terminal and leave it running:
+4. From the pokemon-showdown folder, in its own terminal, start the server and leave it running:
 node pokemon-showdown start --no-security
 
 --no-security lets the bots log in without accounts and removes rate limits. It is meant for local testing only.
@@ -51,7 +51,7 @@ The program downloads the data files below on first use, builds the gauntlets an
 
 Settings
 
-Run settings (population size, number of generations, battles per team for training and testing, number of concurrent player pairs, top-team fraction, mutation chances and so on) are defined in config.py. Edit that file before a run. For a quick demo, set the value of RUNTYPE to 'demo'.
+Run settings (population size, number of generations, battles per team for training and testing, number of concurrent player pairs, top-team fraction, mutation chances and so on) are defined in config.py. Edit that file before a run. For a quick demo, set the value of RUNTYPE to 'demo'. Otherwise, set it to None. 
 
 Data sources
 
