@@ -24,7 +24,7 @@ async def main():
             config.BOOLASKFORINPUT = False
 
         case 'demo':
-            config.BASEPOPULATIONNUM = 10
+            config.BASEPOPULATIONNUM = 20
             config.NUMTRAININGBATTLES = 32
             config.NUMTESTINGBATTLES = 64
             config.MAXTRAINING = 5
